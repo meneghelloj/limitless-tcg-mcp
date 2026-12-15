@@ -14,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 limitless-tcg-mcp = "limitless_tcg_mcp.server:main"
+limitless-tcg-mcp-warm-cache = "limitless_tcg_mcp.warm_cache:main"
 
 [project.optional-dependencies]
 dev = [

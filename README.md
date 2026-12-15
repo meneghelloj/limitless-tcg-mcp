@@ -2,41 +2,31 @@
 
 A Python [FastMCP](https://gofastmcp.com/) server that exposes selected Limitless TCG tournament data through MCP tools. The server currently uses the public tournament and standings endpoints; it does not need an API key.
 
-## Requirements
+## Setup
 
-- Python 3.10 or newer
-- [uv](https://docs.astral.sh/uv/)
+Requires Python 3.10 or newer and [uv](https://docs.astral.sh/uv/). From the repository root, install the project and development dependencies:
 
-## Set up
-
-From the repository root, sync the project and development dependencies into `.venv`:
-
-```powershell
+```sh
 uv sync --extra dev
 ```
 
-`uv.lock` pins the resolved dependencies for repeatable installs.
+## Connect an MCP client
 
-## Run the server
+After running `uv sync --extra dev`, create `.mcp.json` in the workspace root with this server entry:
 
-The `[project.scripts]` entry in `pyproject.toml` defines a `limitless-tcg-mcp` command that starts the FastMCP server. After syncing the project dependencies, run it from the repository root:
-
-```powershell
-uv run --project . limitless-tcg-mcp
+```json
+{
+  "mcpServers": {
+    "limitless-tcg": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "--project", ".", "limitless-tcg-mcp"]
+    }
+  }
+}
 ```
 
-`uv run --project .` selects this repository's project environment and runs the installed command from it. The server uses FastMCP's stdio transport, so it is intended to be launched and managed by an MCP client; when run directly in a terminal, it remains open waiting for MCP protocol messages.
-
-### Connect from Visual Studio Code
-
-A local workspace-root `.mcp.json` configures this server for GitHub Copilot in VS Code. It is ignored by Git because it contains a machine-specific `uv.exe` path; create it in your clone with the equivalent of `uv run --project . limitless-tcg-mcp` and make the tournament tools available to Copilot.
-
-1. Make sure `uv` is installed and the project environment is synchronized with `uv sync --extra dev`.
-2. Open this repository's root folder in VS Code and select the **Copilot** chat harness.
-3. If prompted, review and trust the `limitless-tcg` MCP server. Use **Chat: Open Customizations** → **MCP Servers** to check its status, start it, or inspect its output.
-4. Ask Copilot to use a tool, for example: “Use the Limitless TCG server to find the latest Pumpkaweekly tournament.”
-
-Because `.mcp.json` is Git-ignored, create a local copy for each clone and set its `command` value to the absolute path to your `uv.exe`. The config belongs at the workspace root for the Copilot harness; `.vscode/mcp.json` uses a different, legacy editor-managed format.
+Open the workspace in VS Code, then use **Chat: Open Customizations → MCP Servers** to review and start the server. Trust it if prompted. The example uses `uv` from your `PATH`; if it isn't found, set `command` to the full path to your `uv` executable. Keep the arguments unchanged, and make sure the MCP client launches from the repository root so `--project .` resolves correctly.
 
 ## Available tools
 
@@ -96,22 +86,8 @@ Reports cache entry counts by freshness and the remaining local API request budg
 - HTTP errors include their status code and rate-limit headers. A `429` response's retry information is persisted when available. Failed refreshes preserve the last good record, but stale data is not returned as a successful response.
 - Network errors, invalid JSON, and invalid response shapes are surfaced as errors rather than empty results.
 
-## Test
-
-Tests use a mocked HTTP transport and do not call the live API:
-
-```powershell
-uv run --locked pytest
-```
-
-Run Ruff over the package and tests with:
-
-```powershell
-uv run --locked ruff check src tests
-```
-
 ## Custom agents
 
 - **API Developer** ([`.github/agents/api-developer.agent.md`](.github/agents/api-developer.agent.md)) specializes in the Limitless TCG API.
 - **fast-mcp-developer** ([`.github/agents/fast-mcp-developer.agent.md`](.github/agents/fast-mcp-developer.agent.md)) specializes in implementing and testing Python FastMCP integrations with that API.
-- **SQLite MCP Cache Developer** ([`.github/agents/sqlite-mcp-cache-developer.agent.md`](.github/agents/sqlite-mcp-cache-developer.agent.md)) specializes in SQLite-backed API caching for MCP servers.
+- **SQLite Developer** ([`.github/agents/sqlite-developer.agent.md`](.github/agents/sqlite-developer.agent.md)) specializes in SQLite-backed API caching for MCP servers.

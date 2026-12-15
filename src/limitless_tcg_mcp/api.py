@@ -1,12 +1,13 @@
 import asyncio
 import json
+import logging
 import re
 from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from math import ceil
-from typing import Any
+from typing import Any, Awaitable, Callable, TypeVar
 from urllib.parse import quote
 
 import httpx
@@ -25,6 +26,8 @@ ACTIVE_STANDINGS_CACHE_TTL_SECONDS = 5 * 60
 HISTORICAL_STANDINGS_CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
 STANDINGS_HISTORICAL_AFTER_SECONDS = 24 * 60 * 60
 CardKey = tuple[str, str, str]
+RequestResult = TypeVar("RequestResult")
+logger = logging.getLogger(__name__)
 
 
 class LimitlessAPIError(RuntimeError):
@@ -50,6 +53,24 @@ class LimitlessRequestBudgetError(LimitlessAPIError):
             f"{max(1, ceil(retry_after_seconds))} seconds. Successful cached "
             "responses have been retained."
         )
+
+
+async def _retry_after_request_budget(
+    request: Callable[[], Awaitable[RequestResult]],
+    *,
+    action: str,
+) -> RequestResult:
+    while True:
+        try:
+            return await request()
+        except LimitlessRequestBudgetError as exc:
+            delay = max(1.0, exc.retry_after_seconds)
+            logger.warning(
+                "Local API request budget exhausted while %s; retrying in %.0f seconds",
+                action,
+                delay,
+            )
+            await asyncio.sleep(delay)
 
 
 class LimitlessApiClient:
@@ -738,6 +759,100 @@ class LimitlessApiClient:
         if self.cache is None:
             return {"enabled": False}
         return await self.cache.get_status()
+
+    async def warm_tournament_cache(
+        self, *, lookback_days: int = 7
+    ) -> dict[str, Any]:
+        """Fetch standings for PTCG tournaments in a recent date window.
+
+        Local request-budget exhaustion is handled by waiting for the shared
+        budget window to reset. Each response keeps its normal cache TTL.
+        """
+        if (
+            not isinstance(lookback_days, int)
+            or isinstance(lookback_days, bool)
+            or not 1 <= lookback_days <= MAX_GENERIC_DECKLIST_LOOKBACK_DAYS
+        ):
+            raise ValueError(
+                "lookback_days must be between 1 and "
+                f"{MAX_GENERIC_DECKLIST_LOOKBACK_DAYS}"
+            )
+
+        window_end = datetime.now(timezone.utc)
+        window_start = window_end - timedelta(days=lookback_days)
+        page = 1
+        page_size = 50
+        tournaments: list[dict[str, Any]] = []
+
+        while True:
+            page_tournaments = await _retry_after_request_budget(
+                lambda: self.get_tournaments(
+                    game="PTCG",
+                    limit=page_size,
+                    page=page,
+                ),
+                action=f"fetching the PTCG tournament list page {page}",
+            )
+            if not page_tournaments:
+                break
+
+            dated_tournaments = [
+                (tournament, self._parse_tournament_date(tournament))
+                for tournament in page_tournaments
+            ]
+            tournaments.extend(
+                tournament
+                for tournament, tournament_date in dated_tournaments
+                if window_start <= tournament_date <= window_end
+            )
+            if (
+                len(page_tournaments) < page_size
+                or min(date for _, date in dated_tournaments) < window_start
+            ):
+                break
+            page += 1
+
+        logger.info(
+            "Found %d PTCG tournaments in the last %d days; warming standings",
+            len(tournaments),
+            lookback_days,
+        )
+        tournaments_with_standings = 0
+        tournaments_with_empty_standings = 0
+
+        for index, tournament in enumerate(tournaments, start=1):
+            tournament_id = tournament.get("id")
+            if not isinstance(tournament_id, str) or not tournament_id:
+                raise LimitlessAPIError(
+                    "Limitless API returned a tournament without an ID"
+                )
+
+            standings = await _retry_after_request_budget(
+                lambda: self.get_tournament_standings(tournament_id),
+                action=f"fetching standings for tournament {tournament_id}",
+            )
+            if standings:
+                tournaments_with_standings += 1
+            else:
+                tournaments_with_empty_standings += 1
+            logger.info(
+                "Processed tournament %d/%d: %s (%s)",
+                index,
+                len(tournaments),
+                tournament.get("name", tournament_id),
+                tournament_id,
+            )
+
+        return {
+            "game": "PTCG",
+            "lookback_days": lookback_days,
+            "window_start": window_start.isoformat(),
+            "window_end": window_end.isoformat(),
+            "tournaments_considered": len(tournaments),
+            "tournaments_processed": len(tournaments),
+            "tournaments_with_standings": tournaments_with_standings,
+            "tournaments_with_empty_standings": tournaments_with_empty_standings,
+        }
 
     @staticmethod
     def _parse_tournament_date(tournament: dict[str, Any]) -> datetime:
