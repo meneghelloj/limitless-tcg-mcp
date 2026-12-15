@@ -86,8 +86,9 @@ Reports cache entry counts by freshness and the remaining local API request budg
 - HTTP errors include their status code and rate-limit headers. A `429` response's retry information is persisted when available. Failed refreshes preserve the last good record, but stale data is not returned as a successful response.
 - Network errors, invalid JSON, and invalid response shapes are surfaced as errors rather than empty results.
 
-## Custom agents
+## Custom agents and skills
 
 - **API Developer** ([`.github/agents/api-developer.agent.md`](.github/agents/api-developer.agent.md)) specializes in the Limitless TCG API.
 - **fast-mcp-developer** ([`.github/agents/fast-mcp-developer.agent.md`](.github/agents/fast-mcp-developer.agent.md)) specializes in implementing and testing Python FastMCP integrations with that API.
 - **SQLite Developer** ([`.github/agents/sqlite-developer.agent.md`](.github/agents/sqlite-developer.agent.md)) specializes in SQLite-backed API caching for MCP servers.
+- **reheat-cache** ([`.github/skills/reheat-cache/SKILL.md`](.github/skills/reheat-cache/SKILL.md)) runs the recent PTCG cache warmer on request and verifies cache status.
