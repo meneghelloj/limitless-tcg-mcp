@@ -1,5 +1,5 @@
 ---
-name: fast-mcp-developer
+name: Fast MCP Developer
 description: Implement and test Python FastMCP server tools that integrate with the Limitless TCG tournament data API
 tools: ['read', 'edit', 'search', 'execute', 'web', 'agent']
 ---
