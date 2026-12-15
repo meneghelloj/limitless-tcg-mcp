@@ -1,5 +1,5 @@
 ---
-name: SQLite MCP Cache Developer
+name: SQLite Developer
 description: Design and implement reliable SQLite-backed API caches for Python MCP servers
 tools: ['read', 'edit', 'search', 'execute', 'web', 'agent']
 ---
