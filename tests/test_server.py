@@ -9,6 +9,7 @@ from fastmcp.exceptions import ToolError
 
 from limitless_tcg_mcp.api import LimitlessApiClient, LimitlessAPIError
 from limitless_tcg_mcp.cache import SQLiteCache
+from limitless_tcg_mcp.scraper import LimitlessDeckScraper
 from limitless_tcg_mcp.server import create_server
 
 
@@ -389,6 +390,158 @@ async def test_generic_archetype_decklist_tool_generates_60_card_list() -> None:
         }
     ]
     assert len(requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_in_person_archetype_decklists_tool_scrapes_public_decklists() -> None:
+    def handle_request(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/decks/284":
+            return httpx.Response(
+                200,
+                text="""
+                <div class="stats">
+                  <h1 class="name">Dragapult</h1>
+                  <div>Totals: 100$ | 500 Points</div>
+                  <div>Regional Top 8: <span>2</span>, including 1 wins</div>
+                  <div>International Top 8: <span>3</span>, including 0 wins</div>
+                </div>
+                <select id="variant-select">
+                  <option value="null">All</option>
+                  <option value="1">Dragapult Example</option>
+                </select>
+                <section>
+                  <h2>Core Cards (TEF-DLR)</h2>
+                  <div class="core-card">
+                    <img alt="TWM #128" data-set="TWM" data-number="128">
+                    <span class="share" data-tooltip="50% include 4">
+                      4 in 50%
+                    </span>
+                  </div>
+                </section>
+                """,
+            )
+        if request.url.path == "/decks/284/results":
+            return httpx.Response(
+                200,
+                text="""
+                <h1 class="name">Dragapult</h1>
+                <table class="data-table">
+                  <tr><th class="sub-heading">
+                    <a href="/tournaments/42">Regional Example</a>
+                  </th></tr>
+                  <tr><td></td><td>1st</td><td></td>
+                    <td><a href="/players/7">Alice</a></td>
+                    <td><a href="/decks/list/100">List</a></td>
+                  </tr>
+                </table>
+                """,
+            )
+        return httpx.Response(
+            200,
+            text="""
+            <div class="decklist" data-title="Dragapult"
+                 data-label="Alice, Regional Example">
+              <div class="decklist-card" data-set="TWM" data-number="128"
+                   data-name="Dreepy">
+                <span class="card-count">4</span>
+              </div>
+            </div>
+            """,
+        )
+
+    server = create_server(
+        LimitlessApiClient(transport=httpx.MockTransport(handle_request)),
+        deck_scraper=LimitlessDeckScraper(
+            transport=httpx.MockTransport(handle_request)
+        ),
+    )
+
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "get_in_person_archetype_decklists",
+            {"archetype_id": 284, "limit": 1},
+        )
+
+    result_data = json.loads(result.content[0].text)
+    assert result_data["archetype_name"] == "Dragapult"
+    assert result_data["profile"]["total_points"] == 500
+    assert result_data["profile"]["variants"] == [
+        {"id": "1", "name": "Dragapult Example"}
+    ]
+    assert result_data["decklists"][0]["cards"] == [
+        {"name": "Dreepy", "count": 4, "set": "TWM", "number": "128"}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_in_person_scraper_tools_can_fetch_profile_results_and_decklist() -> None:
+    def handle_request(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/decks/284":
+            return httpx.Response(
+                200,
+                text="""
+                <div class="stats">
+                  <h1 class="name">Dragapult</h1>
+                  <div>Totals: 100$ | 500 Points</div>
+                </div>
+                """,
+            )
+        if request.url.path == "/decks/284/results":
+            return httpx.Response(
+                200,
+                text="""
+                <h1 class="name">Dragapult</h1>
+                <table class="data-table">
+                  <tr><th class="sub-heading">
+                    <a href="/tournaments/42">Regional Example</a>
+                  </th></tr>
+                  <tr><td></td><td>1st</td><td></td>
+                    <td><a href="/players/7">Alice</a></td>
+                    <td><a href="/decks/list/100">List</a></td>
+                  </tr>
+                </table>
+                """,
+            )
+        if request.url.path == "/decks/list/100":
+            return httpx.Response(
+                200,
+                text="""
+                <div class="decklist" data-title="Dragapult">
+                  <div class="decklist-card" data-set="TWM" data-number="128"
+                       data-name="Dreepy">
+                    <span class="card-count">4</span>
+                  </div>
+                </div>
+                """,
+            )
+        return httpx.Response(404)
+
+    server = create_server(
+        LimitlessApiClient(transport=httpx.MockTransport(handle_request)),
+        deck_scraper=LimitlessDeckScraper(
+            transport=httpx.MockTransport(handle_request)
+        ),
+    )
+
+    async with Client(server) as client:
+        profile = await client.call_tool(
+            "get_in_person_archetype_profile",
+            {"archetype_id": 284},
+        )
+        results = await client.call_tool(
+            "get_in_person_archetype_results",
+            {"archetype_id": 284, "limit": 1},
+        )
+        decklist = await client.call_tool(
+            "get_in_person_decklist",
+            {"decklist_id": "100"},
+        )
+
+    assert json.loads(profile.content[0].text)["profile"]["total_points"] == 500
+    assert json.loads(results.content[0].text)["results"][0]["player_name"] == "Alice"
+    assert json.loads(decklist.content[0].text)["cards"] == [
+        {"name": "Dreepy", "count": 4, "set": "TWM", "number": "128"}
+    ]
 
 
 @pytest.mark.asyncio

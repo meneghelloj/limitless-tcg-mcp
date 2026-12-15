@@ -72,6 +72,24 @@ The tool matches archetype IDs in standings, including multi-deck slots, then av
 
 Like the popularity tool, it may make one standings request per tournament; cached responses and the local request budget apply.
 
+### `get_in_person_archetype_profile`
+
+Returns an archetype's in-person profile data: total prize money and points, regional and international top-eight counts, core-card frequencies, variants, and the profile URL. Pass the numeric ID from a URL such as `https://limitlesstcg.com/decks/284`.
+
+### `get_in_person_archetype_results`
+
+Lists recent in-person tournament entries for an archetype, including player, placing, tournament, and decklist ID/URL. `limit` defaults to 20 and has a maximum of 50. It does not fetch card data for every decklist; use `get_in_person_decklist` for a selected result. Online Event and Players Cup results are excluded.
+
+### `get_in_person_decklist`
+
+Fetches the card counts and printings for one in-person decklist. Pass the numeric decklist ID as text from a result, such as `"30015"` from `https://limitlesstcg.com/decks/list/30015`.
+
+### `get_in_person_archetype_decklists`
+
+Scrapes the public Limitless TCG in-person profile and tournament history for one archetype. Pass the numeric ID from a URL such as `https://limitlesstcg.com/decks/284`; `limit` controls how many recent result entries to return (default 20, maximum 50). The response includes profile totals, regional and international top-eight counts, variants, core-card frequencies, and decklists with player, placement, tournament, and card printing/count details. Repeated links to the same decklist are fetched only once per call. The history query includes the site’s in-person tournament types and excludes Online Event and Players Cup results.
+
+This combined tool reads Limitless TCG web pages rather than the Play Limitless API. It makes one request for the profile, one for the archetype history, plus one sequential request per unique decklist, so it is bounded by the requested result limit but can take longer than the API-backed tools. The profile, results, and single-decklist tools above can be called independently to avoid fetching data you do not need. These tools are not covered by the SQLite API cache or local API request budget, and may need updates if the website's page structure changes.
+
 ### `get_cache_status`
 
 Reports cache entry counts by freshness and the remaining local API request budget. It does not expose the database path or cached payloads.

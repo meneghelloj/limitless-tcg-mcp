@@ -4,12 +4,20 @@ from fastmcp import FastMCP
 
 from limitless_tcg_mcp.api import LimitlessApiClient
 from limitless_tcg_mcp.cache import SQLiteCache
+from limitless_tcg_mcp.scraper import (
+    DEFAULT_IN_PERSON_DECKLISTS,
+    LimitlessDeckScraper,
+)
 
 
-def create_server(api_client: LimitlessApiClient | None = None) -> FastMCP:
+def create_server(
+    api_client: LimitlessApiClient | None = None,
+    deck_scraper: LimitlessDeckScraper | None = None,
+) -> FastMCP:
     client = api_client or LimitlessApiClient(
         cache=SQLiteCache.from_environment()
     )
+    scraper = deck_scraper or LimitlessDeckScraper()
     server = FastMCP("Limitless TCG")
 
     @server.tool
@@ -98,6 +106,62 @@ def create_server(api_client: LimitlessApiClient | None = None) -> FastMCP:
             game=game,
             format=format,
             lookback_days=lookback_days,
+        )
+
+    @server.tool
+    async def get_in_person_archetype_profile(
+        archetype_id: int,
+    ) -> dict[str, Any]:
+        """Return profile stats, core card frequencies, and variants.
+
+        `archetype_id` is the numeric ID from limitlesstcg.com/decks/{id}.
+        This reads the public in-person Limitless TCG site, not Play Limitless.
+        """
+        return await scraper.get_in_person_archetype_profile(
+            archetype_id=archetype_id,
+        )
+
+    @server.tool
+    async def get_in_person_archetype_results(
+        archetype_id: int,
+        limit: int = DEFAULT_IN_PERSON_DECKLISTS,
+    ) -> dict[str, Any]:
+        """List recent in-person tournament results for an archetype.
+
+        Each entry includes player, placing, tournament, and a decklist ID/URL.
+        It does not fetch decklist card details; use `get_in_person_decklist`
+        when you need the cards. `limit` must be between 1 and 50.
+        """
+        return await scraper.get_in_person_archetype_results(
+            archetype_id=archetype_id,
+            limit=limit,
+        )
+
+    @server.tool
+    async def get_in_person_decklist(decklist_id: str) -> dict[str, Any]:
+        """Fetch card counts for one public in-person Limitless decklist.
+
+        Pass the numeric decklist ID from a result; the ID is accepted as text
+        so it can be passed through directly from `get_in_person_archetype_results`.
+        """
+        return await scraper.get_in_person_decklist(decklist_id=decklist_id)
+
+    @server.tool
+    async def get_in_person_archetype_decklists(
+        archetype_id: int,
+        limit: int = DEFAULT_IN_PERSON_DECKLISTS,
+    ) -> dict[str, Any]:
+        """Scrape recent in-person decklists for a Limitless TCG archetype.
+
+        `archetype_id` is the numeric ID from limitlesstcg.com/decks/{id}.
+        Returns up to 50 result entries; the default is 20. This reads public
+        Limitless TCG in-person pages, not the Play Limitless API. Includes
+        profile stats, core card frequencies, variants, and decklists. Online
+        Event and Players Cup results are excluded.
+        """
+        return await scraper.get_in_person_archetype_decklists(
+            archetype_id=archetype_id,
+            limit=limit,
         )
 
     @server.tool
